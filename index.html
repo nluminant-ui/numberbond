@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>숫자 가르기 놀이터 🌟</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Jua (귀엽고 둥근 한글/숫자 폰트) -->
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+    <!-- Canvas Confetti (정답 폭죽 효과) -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Jua', sans-serif;
+            background: linear-gradient(135deg, #FFFDF5 0%, #E0F2FE 55%, #FCE7F3 100%);
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* 귀여운 입체 버튼 효과 */
+        .btn-bounce {
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+        .btn-bounce:active {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12) !important;
+        }
+
+        /* 드로잉 캔버스 터치 스크롤 방지 */
+        #drawCanvas {
+            touch-action: none;
+            cursor: crosshair;
+        }
+
+        /* 원형 흔들림 애니메이션 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-8px); }
+            40%, 80% { transform: translateX(8px); }
+        }
+        .shake {
+            animation: shake 0.4s ease-in-out;
+        }
+
+        /* 둥둥 떠있는 애니메이션 */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-5px); }
+        }
+        .float {
+            animation: float 3s ease-in-out infinite;
+        }
+
+        /* 팝업 등장 애니메이션 */
+        @keyframes popIn {
+            0% { transform: scale(0.85); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .pop-in {
+            animation: popIn 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen w-full overflow-x-hidden overflow-y-auto lg:h-screen lg:overflow-hidden flex flex-col p-2.5 sm:p-3 lg:p-4 gap-3">
+
+    <!-- ================= 1. 상단 헤더 (단 1개) ================= -->
+    <header class="w-full flex flex-wrap items-center justify-between gap-2 bg-white/90 backdrop-blur-md rounded-3xl px-3.5 sm:px-5 py-2.5 shadow-md border-4 border-white shrink-0">
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+            <span class="text-2xl sm:text-3xl lg:text-4xl float">🌟</span>
+            <h1 class="text-xl sm:text-2xl lg:text-3xl text-amber-600 tracking-wide whitespace-nowrap">숫자 가르기 놀이터</h1>
+            <span id="problemCounter" class="bg-sky-100 text-sky-700 text-sm sm:text-base lg:text-lg px-3 py-0.5 rounded-full whitespace-nowrap">1번째 문제</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2.5">
+            <div class="flex items-center gap-1.5 bg-amber-50 border-2 border-amber-200 px-3 py-1 rounded-full shadow-inner whitespace-nowrap">
+                <span class="text-sm sm:text-lg lg:text-xl text-amber-700">별 스티커</span>
+                <span id="starCountBadge" class="bg-amber-400 text-white text-sm sm:text-lg lg:text-xl px-2.5 py-0.5 rounded-full">0개</span>
+            </div>
+            <button id="soundToggleBtn" class="btn-bounce bg-sky-100 hover:bg-sky-200 text-sky-700 px-3 py-1.5 rounded-2xl shadow-sm border-2 border-sky-200 text-base sm:text-lg whitespace-nowrap" title="소리 켜기/끄기">
+                🔊
+            </button>
+            <button id="skipBtn" class="btn-bounce bg-orange-100 hover:bg-orange-200 text-orange-700 px-3 sm:px-4 py-1.5 rounded-2xl shadow-sm border-2 border-orange-200 text-sm sm:text-base lg:text-lg flex items-center gap-1 whitespace-nowrap">
+                다음 문제 ⏭️
+            </button>
+        </div>
+    </header>
+
+    <!-- ================= 2. 메인 레이아웃 (모바일: 세로 1단 / 태블릿 가로: 좌우 2단) ================= -->
+    <main class="flex-1 w-full flex flex-col lg:flex-row gap-3 lg:gap-4 lg:min-h-0">
+
+        <!-- [좌측 / 상단] 문제 카드 (단 1개) -->
+        <section class="w-full lg:w-[60%] lg:h-full bg-white/90 backdrop-blur-sm rounded-[2rem] lg:rounded-[2.5rem] shadow-xl border-4 border-white p-3.5 sm:p-5 flex flex-col items-center justify-between gap-3 relative">
+
+            <!-- 문제 안내 멘트 -->
+            <p class="text-base sm:text-xl lg:text-2xl text-gray-700 text-center shrink-0">
+                빈 동그라미에 손가락이나 펜으로 <span class="text-pink-500">알맞은 숫자</span>를 써볼까요? ✏️
+            </p>
+
+            <!-- 숫자 가르기 다이어그램 (고정 높이와 중앙 정렬로 아래 두 원이 절대 잘리지 않음) -->
+            <div class="relative w-full max-w-[360px] sm:max-w-[440px] lg:max-w-[540px] h-[270px] sm:h-[310px] lg:h-[350px] shrink-0 mx-auto my-1">
+
+                <!-- 두 갈래 연결선 (SVG) -->
+                <svg class="absolute inset-0 w-full h-full pointer-events-none z-0" viewBox="0 0 540 350" preserveAspectRatio="none">
+                    <!-- 왼쪽 연결선 -->
+                    <line x1="270" y1="82" x2="128" y2="258" stroke="#93C5FD" stroke-width="18" stroke-linecap="round" />
+                    <line x1="270" y1="82" x2="128" y2="258" stroke="#60A5FA" stroke-width="6" stroke-linecap="round" stroke-dasharray="14,12" opacity="0.6" />
+                    <!-- 오른쪽 연결선 -->
+                    <line x1="270" y1="82" x2="412" y2="258" stroke="#93C5FD" stroke-width="18" stroke-linecap="round" />
+                    <line x1="270" y1="82" x2="412" y2="258" stroke="#60A5FA" stroke-width="6" stroke-linecap="round" stroke-dasharray="14,12" opacity="0.6" />
+                </svg>
+
+                <!-- 위쪽 전체 숫자 원 -->
+                <div class="absolute top-0 left-1/2 -translate-x-1/2 z-10">
+                    <div class="w-28 h-28 sm:w-32 sm:h-32 lg:w-40 lg:h-40 rounded-full bg-gradient-to-b from-amber-200 to-amber-300 border-[6px] sm:border-8 border-amber-400 shadow-xl flex items-center justify-center">
+                        <span id="totalNumDisplay" class="text-6xl sm:text-7xl lg:text-8xl text-amber-900 leading-none pt-1">0</span>
+                    </div>
+                </div>
+
+                <!-- 아래쪽 왼쪽 원 슬롯 -->
+                <div id="leftCircleSlot" class="absolute bottom-0 left-[23.7%] -translate-x-1/2 z-10 w-28 h-28 sm:w-32 sm:h-32 lg:w-40 lg:h-40 flex items-center justify-center"></div>
+
+                <!-- 아래쪽 오른쪽 원 슬롯 -->
+                <div id="rightCircleSlot" class="absolute bottom-0 left-[76.3%] -translate-x-1/2 z-10 w-28 h-28 sm:w-32 sm:h-32 lg:w-40 lg:h-40 flex items-center justify-center"></div>
+            </div>
+
+            <!-- 지우기 / 힌트 보기 버튼 -->
+            <div class="w-full flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 shrink-0">
+                <button id="clearBtn" class="btn-bounce bg-gray-100 hover:bg-gray-200 text-gray-700 text-lg sm:text-xl lg:text-2xl px-6 sm:px-7 py-2 rounded-3xl border-b-4 border-gray-300 shadow-md flex items-center gap-2 whitespace-nowrap">
+                    🧽 지우기
+                </button>
+                <button id="quickHintBtn" class="btn-bounce bg-purple-100 hover:bg-purple-200 text-purple-700 text-lg sm:text-xl lg:text-2xl px-5 sm:px-6 py-2 rounded-3xl border-b-4 border-purple-300 shadow-md flex items-center gap-2 whitespace-nowrap">
+                    💡 힌트 보기
+                </button>
+            </div>
+
+            <!-- 인라인 힌트 보드 (원형 구슬 / 수직선 점프) -->
+            <div id="inlineHintBoard" class="hidden w-full bg-white/95 backdrop-blur-md rounded-[1.5rem] lg:rounded-[2rem] border-4 border-purple-300 shadow-2xl p-3 sm:p-4 z-20 pop-in lg:absolute lg:inset-x-4 lg:bottom-4 lg:w-auto">
+                <div class="flex items-center justify-between mb-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xl sm:text-2xl">💡</span>
+                        <h3 id="hintTitle" class="text-lg sm:text-2xl text-purple-600 whitespace-nowrap">힌트</h3>
+                    </div>
+                    <button id="closeInlineHintBtn" class="btn-bounce bg-purple-100 hover:bg-purple-200 text-purple-700 px-3 sm:px-4 py-1 rounded-2xl text-sm sm:text-lg border-2 border-purple-200 whitespace-nowrap">
+                        닫기 ✕
+                    </button>
+                </div>
+                <div id="hintContent" class="bg-purple-50 rounded-2xl p-2.5 sm:p-3 border-2 border-purple-100 flex items-center justify-center min-h-[100px] overflow-x-auto"></div>
+                <p id="hintDescription" class="text-center text-base sm:text-lg lg:text-xl text-gray-700 mt-2"></p>
+            </div>
+
+            <!-- 로딩 오버레이 (AI 손글씨 인식 중) -->
+            <div id="loadingOverlay" class="hidden absolute inset-0 bg-white/85 backdrop-blur-sm rounded-[2rem] lg:rounded-[2.5rem] z-30 flex flex-col items-center justify-center p-4 text-center">
+                <div class="text-6xl sm:text-7xl animate-bounce mb-3">🧐</div>
+                <p class="text-xl sm:text-2xl lg:text-3xl text-indigo-600">어떤 숫자를 썼는지 보고 있어요...</p>
+            </div>
+        </section>
+
+        <!-- [우측 / 하단] 대형 숫자 패드 카드 (단 1개) -->
+        <aside class="w-full lg:w-[40%] lg:h-full bg-white/90 backdrop-blur-sm rounded-[2rem] lg:rounded-[2.5rem] shadow-xl border-4 border-white p-3.5 sm:p-5 flex flex-col justify-between gap-3">
+            <p class="text-center text-sky-700 text-lg sm:text-xl lg:text-2xl shrink-0">
+                숫자 버튼을 <span class="text-pink-500">톡!</span> 눌러도 돼요 👇
+            </p>
+
+            <!-- 큰 숫자 패드 (0~10, 3열 배치) -->
+            <div id="numPad" class="flex-1 grid grid-cols-3 grid-rows-4 gap-2 sm:gap-2.5 lg:gap-3 min-h-[250px] lg:min-h-0">
+                <!-- JS로 1~9, 0, 10 버튼 생성 -->
+            </div>
+
+            <!-- 초대형 정답 확인 버튼 -->
+            <button id="checkBtn" class="btn-bounce w-full bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-500 hover:to-teal-600 text-white text-2xl sm:text-3xl lg:text-4xl py-3.5 sm:py-4 lg:py-5 rounded-3xl border-b-8 border-teal-700 shadow-xl flex items-center justify-center gap-2 shrink-0 whitespace-nowrap">
+                ✅ 정답 확인!
+            </button>
+        </aside>
+    </main>
+
+    <!-- ================= 모달: 정답 칭찬 ================= -->
+    <div id="correctModal" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="pop-in bg-white rounded-[2.5rem] p-7 sm:p-9 max-w-md w-full text-center border-8 border-yellow-300 shadow-2xl">
+            <div class="text-7xl sm:text-8xl mb-3 animate-bounce">🎉</div>
+            <h2 class="text-4xl sm:text-5xl text-pink-500 mb-3">참 잘했어요!</h2>
+            <p id="correctEquationText" class="text-2xl sm:text-3xl text-gray-700 mb-6 bg-yellow-50 py-3 rounded-2xl border-2 border-yellow-200"></p>
+            <button id="nextProblemBtn" class="btn-bounce w-full bg-gradient-to-r from-amber-400 to-orange-400 text-white text-2xl sm:text-3xl py-4 rounded-3xl border-b-4 border-orange-600 shadow-lg whitespace-nowrap">
+                다음 문제 풀기! ➡️
+            </button>
+        </div>
+    </div>
+
+    <!-- ================= 모달: 오답 선택 ================= -->
+    <div id="wrongModal" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="pop-in bg-white rounded-[2.5rem] p-6 sm:p-8 max-w-md w-full text-center border-8 border-rose-200 shadow-2xl">
+            <div class="text-6xl sm:text-7xl mb-3">🤗</div>
+            <h2 class="text-3xl sm:text-4xl text-rose-500 mb-2">아쉬워요, 조금만 더!</h2>
+            <p id="wrongFeedbackText" class="text-lg sm:text-xl text-gray-600 mb-6">
+                괜찮아요! 어떻게 해볼까요?
+            </p>
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button id="retryBtn" class="btn-bounce flex-1 bg-sky-400 hover:bg-sky-500 text-white text-xl sm:text-2xl py-3.5 rounded-3xl border-b-4 border-sky-600 shadow-md whitespace-nowrap">
+                    🔄 다시 할래요
+                </button>
+                <button id="hintBtn" class="btn-bounce flex-1 bg-purple-400 hover:bg-purple-500 text-white text-xl sm:text-2xl py-3.5 rounded-3xl border-b-4 border-purple-600 shadow-md whitespace-nowrap">
+                    💡 힌트 주세요
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 템플릿: 입력용 원형 캔버스 ================= -->
+    <template id="inputCircleTemplate">
+        <div class="relative w-28 h-28 sm:w-32 sm:h-32 lg:w-40 lg:h-40 rounded-full bg-white border-[6px] sm:border-8 border-dashed border-pink-400 shadow-xl overflow-hidden flex items-center justify-center">
+            <span id="placeholderQ" class="absolute text-5xl sm:text-6xl lg:text-7xl text-pink-200 pointer-events-none select-none">?</span>
+            <span id="typedNumDisplay" class="hidden absolute text-6xl sm:text-7xl lg:text-8xl text-pink-600 leading-none pt-1 pointer-events-none"></span>
+            <canvas id="drawCanvas" class="w-full h-full relative z-10"></canvas>
+        </div>
+    </template>
+
+    <!-- ================= 템플릿: 고정 숫자 원 ================= -->
+    <template id="givenCircleTemplate">
+        <div class="w-28 h-28 sm:w-32 sm:h-32 lg:w-40 lg:h-40 rounded-full bg-gradient-to-b from-sky-200 to-sky-300 border-[6px] sm:border-8 border-sky-400 shadow-xl flex items-center justify-center">
+            <span class="given-num text-6xl sm:text-7xl lg:text-8xl text-sky-900 leading-none pt-1">0</span>
+        </div>
+    </template>
+
+    <script>
+        // ==========================================
+        // 1. 전역 상태 변수
+        // ==========================================
+        let currentProblem = { total: 0, given: 0, answer: 0, missingSide: 'left' };
+        let problemNumber = 1;
+        let starCount = 0;
+        let soundEnabled = true;
+        let hintToggle = 0; // 0: 구슬 힌트, 1: 수직선 힌트
+        let selectedPadNumber = null;
+        let hasDrawing = false;
+
+        let canvas = null;
+        let ctx = null;
+        let isDrawing = false;
+        let audioCtx = null;
+
+        // DOM 요소 캐싱
+        const totalNumDisplay = document.getElementById('totalNumDisplay');
+        const leftCircleSlot = document.getElementById('leftCircleSlot');
+        const rightCircleSlot = document.getElementById('rightCircleSlot');
+        const problemCounter = document.getElementById('problemCounter');
+        const starCountBadge = document.getElementById('starCountBadge');
+        const soundToggleBtn = document.getElementById('soundToggleBtn');
+        const inlineHintBoard = document.getElementById('inlineHintBoard');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const correctModal = document.getElementById('correctModal');
+        const wrongModal = document.getElementById('wrongModal');
+
+        // ==========================================
+        // 2. Web Audio API 효과음 생성 (외부 파일 불필요)
+        // ==========================================
+        function getAudioContext() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            return audioCtx;
+        }
+
+        function playTone(freq, startOffset, duration, type = 'sine', volume = 0.18) {
+            try {
+                const ac = getAudioContext();
+                const osc = ac.createOscillator();
+                const gain = ac.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, ac.currentTime + startOffset);
+                gain.gain.setValueAtTime(volume, ac.currentTime + startOffset);
+                gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + startOffset + duration);
+                osc.connect(gain);
+                gain.connect(ac.destination);
+                osc.start(ac.currentTime + startOffset);
+                osc.stop(ac.currentTime + startOffset + duration);
+            } catch (e) {
+                // 오디오 미지원 환경 무시
+            }
+        }
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            if (type === 'tap') {
+                playTone(523.25, 0, 0.08, 'triangle', 0.14);
+            } else if (type === 'clear') {
+                playTone(320, 0, 0.09, 'sine', 0.12);
+                playTone(240, 0.05, 0.09, 'sine', 0.10);
+            } else if (type === 'correct') {
+                playTone(523.25, 0, 0.14, 'triangle', 0.2);
+                playTone(659.25, 0.1, 0.14, 'triangle', 0.2);
+                playTone(783.99, 0.2, 0.14, 'triangle', 0.2);
+                playTone(1046.50, 0.3, 0.35, 'triangle', 0.22);
+            } else if (type === 'wrong') {
+                playTone(290, 0, 0.16, 'sine', 0.16);
+                playTone(240, 0.14, 0.22, 'sine', 0.16);
+            }
+        }
+
+        soundToggleBtn.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            soundToggleBtn.textContent = soundEnabled ? '🔊' : '🔇';
+            if (soundEnabled) playSound('tap');
+        });
+
+        // ==========================================
+        // 3. 숫자 패드 생성 (1~9, 0, 10)
+        // ==========================================
+        function initNumPad() {
+            const numPad = document.getElementById('numPad');
+            numPad.innerHTML = '';
+            const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 10];
+            numbers.forEach(num => {
+                const btn = document.createElement('button');
+                btn.textContent = num;
+                const spanClass = num === 10 ? 'col-span-2' : '';
+                btn.className = `btn-bounce ${spanClass} bg-sky-50 hover:bg-sky-100 active:bg-sky-200 text-sky-800 text-3xl sm:text-4xl lg:text-5xl rounded-2xl border-b-4 border-sky-200 shadow-sm flex items-center justify-center h-full min-h-[56px] whitespace-nowrap`;
+                btn.addEventListener('click', () => {
+                    playSound('tap');
+                    selectPadNumber(num);
+                });
+                numPad.appendChild(btn);
+            });
+        }
+
+        function selectPadNumber(num) {
+            clearCanvasOnly();
+            selectedPadNumber = num;
+
+            const placeholderQ = document.getElementById('placeholderQ');
+            const typedNumDisplay = document.getElementById('typedNumDisplay');
+            if (placeholderQ) placeholderQ.classList.add('hidden');
+            if (typedNumDisplay) {
+                typedNumDisplay.textContent = num;
+                typedNumDisplay.classList.remove('hidden');
+            }
+        }
+
+        // ==========================================
+        // 4. 문제 생성 및 렌더링 (2~10 완전 랜덤)
+        // ==========================================
+        function generateNextProblem() {
+            const total = Math.floor(Math.random() * 9) + 2; // 2 ~ 10
+            const given = Math.floor(Math.random() * (total + 1)); // 0 ~ total
+            const answer = total - given;
+            const missingSide = Math.random() < 0.5 ? 'left' : 'right';
+
+            if (
+                problemNumber > 1 &&
+                total === currentProblem.total &&
+                given === currentProblem.given &&
+                missingSide === currentProblem.missingSide
+            ) {
+                return generateNextProblem();
+            }
+
+            currentProblem = { total, given, answer, missingSide };
+            renderProblem();
+        }
+
+        function renderProblem() {
+            totalNumDisplay.textContent = currentProblem.total;
+            problemCounter.textContent = `${problemNumber}번째 문제`;
+            inlineHintBoard.classList.add('hidden');
+
+            leftCircleSlot.innerHTML = '';
+            rightCircleSlot.innerHTML = '';
+
+            const inputTpl = document.getElementById('inputCircleTemplate').content.cloneNode(true);
+            const givenTpl = document.getElementById('givenCircleTemplate').content.cloneNode(true);
+            givenTpl.querySelector('.given-num').textContent = currentProblem.given;
+
+            if (currentProblem.missingSide === 'left') {
+                leftCircleSlot.appendChild(inputTpl);
+                rightCircleSlot.appendChild(givenTpl);
+            } else {
+                leftCircleSlot.appendChild(givenTpl);
+                rightCircleSlot.appendChild(inputTpl);
+            }
+
+            selectedPadNumber = null;
+            hasDrawing = false;
+
+            requestAnimationFrame(setupCanvas);
+        }
+
+        // ==========================================
+        // 5. 드로잉 캔버스 설정 (터치 & 마우스 지원)
+        // ==========================================
+        function setupCanvas() {
+            canvas = document.getElementById('drawCanvas');
+            if (!canvas) return;
+            ctx = canvas.getContext('2d');
+
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = Math.max(1, rect.width * dpr);
+            canvas.height = Math.max(1, rect.height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = '#1E3A8A';
+            ctx.lineWidth = rect.width < 130 ? 7 : 10;
+
+            canvas.onpointerdown = startDraw;
+            canvas.onpointermove = draw;
+            canvas.onpointerup = endDraw;
+            canvas.onpointercancel = endDraw;
+            canvas.onpointerleave = endDraw;
+        }
+
+        function getPointerPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: e.clientX - rect.left,
+                y: e.clientY - rect.top
+            };
+        }
+
+        function startDraw(e) {
+            e.preventDefault();
+            if (selectedPadNumber !== null) {
+                selectedPadNumber = null;
+                const typedNumDisplay = document.getElementById('typedNumDisplay');
+                if (typedNumDisplay) typedNumDisplay.classList.add('hidden');
+            }
+            const placeholderQ = document.getElementById('placeholderQ');
+            if (placeholderQ) placeholderQ.classList.add('hidden');
+
+            isDrawing = true;
+            hasDrawing = true;
+            const pos = getPointerPos(e);
+            ctx.beginPath();
+            ctx.moveTo(pos.x, pos.y);
+            ctx.lineTo(pos.x + 0.1, pos.y + 0.1);
+            ctx.stroke();
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+            e.preventDefault();
+            const pos = getPointerPos(e);
+            ctx.lineTo(pos.x, pos.y);
+            ctx.stroke();
+        }
+
+        function endDraw() {
+            if (!isDrawing) return;
+            isDrawing = false;
+            ctx.closePath();
+        }
+
+        function clearCanvasOnly() {
+            if (canvas && ctx) {
+                ctx.save();
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.restore();
+            }
+            hasDrawing = false;
+        }
+
+        function clearAllInput() {
+            playSound('clear');
+            clearCanvasOnly();
+            selectedPadNumber = null;
+            const typedNumDisplay = document.getElementById('typedNumDisplay');
+            const placeholderQ = document.getElementById('placeholderQ');
+            if (typedNumDisplay) typedNumDisplay.classList.add('hidden');
+            if (placeholderQ) placeholderQ.classList.remove('hidden');
+        }
+
+        document.getElementById('clearBtn').addEventListener('click', clearAllInput);
+
+        // ==========================================
+        // 6. Gemini API 손글씨 숫자 인식 (0~10)
+        // ==========================================
+        async function recognizeHandwriting() {
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = canvas.width;
+            tempCanvas.height = canvas.height;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.fillStyle = '#FFFFFF';
+            tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+            tempCtx.drawImage(canvas, 0, 0);
+
+            const base64Data = tempCanvas.toDataURL('image/png').split(',')[1];
+            const apiKey = ""; // 런타임 자동 주입
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [
+                    {
+                        role: "user",
+                        parts: [
+                            { text: "A 6-year-old child wrote a number from 0 to 10 on this canvas. Identify ONLY the integer (0 through 10). Reply with just the number (e.g., 3 or 10). If unreadable or empty, reply with -1." },
+                            {
+                                inlineData: {
+                                    mimeType: "image/png",
+                                    data: base64Data
+                                }
+                            }
+                        ]
+                    }
+                ],
+                generationConfig: {
+                    temperature: 0.1
+                }
+            };
+
+            for (let attempt = 0; attempt < 3; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error('API Error');
+                    const result = await response.json();
+                    const text = result?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+                    const match = text.match(/10|[0-9]/);
+                    return match ? parseInt(match[0], 10) : -1;
+                } catch (e) {
+                    if (attempt === 2) return -1;
+                    await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempt)));
+                }
+            }
+            return -1;
+        }
+
+        // ==========================================
+        // 7. 정답 확인 & 모달 제어
+        // ==========================================
+        document.getElementById('checkBtn').addEventListener('click', async () => {
+            if (selectedPadNumber !== null) {
+                evaluateAnswer(selectedPadNumber);
+                return;
+            }
+
+            if (!hasDrawing) {
+                const slot = currentProblem.missingSide === 'left' ? leftCircleSlot : rightCircleSlot;
+                slot.classList.remove('shake');
+                void slot.offsetWidth;
+                slot.classList.add('shake');
+                playSound('wrong');
+                return;
+            }
+
+            loadingOverlay.classList.remove('hidden');
+            const recognized = await recognizeHandwriting();
+            loadingOverlay.classList.add('hidden');
+
+            if (recognized === -1) {
+                document.getElementById('wrongFeedbackText').textContent = "숫자가 잘 안 보였어요! 다시 쓰거나 아래 숫자 버튼을 눌러볼까요?";
+                wrongModal.classList.remove('hidden');
+            } else {
+                evaluateAnswer(recognized);
+            }
+        });
+
+        function evaluateAnswer(userNum) {
+            if (userNum === currentProblem.answer) {
+                playSound('correct');
+                starCount++;
+                starCountBadge.textContent = `${starCount}개`;
+
+                const eqText = currentProblem.missingSide === 'left'
+                    ? `${currentProblem.total} = ${currentProblem.answer} + ${currentProblem.given}`
+                    : `${currentProblem.total} = ${currentProblem.given} + ${currentProblem.answer}`;
+                document.getElementById('correctEquationText').textContent = eqText;
+
+                if (typeof confetti === 'function') {
+                    confetti({
+                        particleCount: 110,
+                        spread: 80,
+                        origin: { y: 0.6 },
+                        colors: ['#FFD54F', '#FF8A65', '#F06292', '#64B5F6', '#81C784']
+                    });
+                }
+
+                correctModal.classList.remove('hidden');
+            } else {
+                playSound('wrong');
+                document.getElementById('wrongFeedbackText').textContent = `방금 답은 '${userNum}' 같아요. 다시 한번 생각해볼까요?`;
+                wrongModal.classList.remove('hidden');
+            }
+        }
+
+        document.getElementById('nextProblemBtn').addEventListener('click', () => {
+            correctModal.classList.add('hidden');
+            problemNumber++;
+            generateNextProblem();
+        });
+
+        document.getElementById('skipBtn').addEventListener('click', () => {
+            playSound('tap');
+            problemNumber++;
+            generateNextProblem();
+        });
+
+        document.getElementById('retryBtn').addEventListener('click', () => {
+            wrongModal.classList.add('hidden');
+            clearAllInput();
+        });
+
+        document.getElementById('hintBtn').addEventListener('click', () => {
+            wrongModal.classList.add('hidden');
+            showInlineHint();
+        });
+
+        document.getElementById('quickHintBtn').addEventListener('click', () => {
+            playSound('tap');
+            showInlineHint();
+        });
+
+        document.getElementById('closeInlineHintBtn').addEventListener('click', () => {
+            inlineHintBoard.classList.add('hidden');
+        });
+
+        // ==========================================
+        // 8. 인라인 힌트 시각화 (구슬 점 / 수직선 점프)
+        // ==========================================
+        function showInlineHint() {
+            const hintTitle = document.getElementById('hintTitle');
+            const hintContent = document.getElementById('hintContent');
+            const hintDescription = document.getElementById('hintDescription');
+
+            const { total, given } = currentProblem;
+
+            if (hintToggle % 2 === 0) {
+                // 힌트 1: 원형 점(구슬) 힌트
+                hintTitle.textContent = "동그라미 구슬 힌트!";
+                let dotsHtml = `<div class="flex flex-wrap justify-center gap-2 max-w-[520px]">`;
+                for (let i = 1; i <= total; i++) {
+                    if (i <= given) {
+                        dotsHtml += `
+                            <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-sky-400 border-4 border-sky-600 shadow-md flex items-center justify-center text-white text-lg sm:text-xl">
+                                ${i}
+                            </div>`;
+                    } else {
+                        dotsHtml += `
+                            <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-pink-100 border-4 border-dashed border-pink-400 shadow-inner flex items-center justify-center text-pink-500 text-lg sm:text-xl animate-pulse">
+                                ?
+                            </div>`;
+                    }
+                }
+                dotsHtml += `</div>`;
+                hintContent.innerHTML = dotsHtml;
+                hintDescription.innerHTML = `전체 <span class="text-amber-600 text-xl sm:text-2xl">${total}</span>개 중 파란 구슬이 <span class="text-sky-600 text-xl sm:text-2xl">${given}</span>개! 분홍색 <span class="text-pink-500 text-xl sm:text-2xl">?</span> 구슬은 몇 개일까요?`;
+            } else {
+                // 힌트 2: 수직선 점프 힌트 (0~10)
+                hintTitle.textContent = "수직선 점프 힌트!";
+                const maxNum = total;
+                const width = 520;
+                const height = 115;
+                const padX = 30;
+                const stepX = (width - padX * 2) / maxNum;
+                const lineY = 78;
+
+                let svg = `<svg viewBox="0 0 ${width} ${height}" class="w-full h-auto min-w-[300px] max-w-[520px]">`;
+                svg += `<line x1="${padX - 14}" y1="${lineY}" x2="${width - padX + 14}" y2="${lineY}" stroke="#94A3B8" stroke-width="6" stroke-linecap="round" />`;
+
+                for (let i = given; i < total; i++) {
+                    const x1 = padX + i * stepX;
+                    const x2 = padX + (i + 1) * stepX;
+                    const midX = (x1 + x2) / 2;
+                    const arcY = lineY - 40;
+                    svg += `<path d="M ${x1} ${lineY - 8} Q ${midX} ${arcY} ${x2} ${lineY - 8}" fill="none" stroke="#EC4899" stroke-width="4" stroke-linecap="round" stroke-dasharray="6,4" />`;
+                    svg += `<text x="${midX}" y="${arcY + 10}" text-anchor="middle" fill="#EC4899" font-size="16" font-family="Jua">+1</text>`;
+                }
+
+                for (let i = 0; i <= maxNum; i++) {
+                    const x = padX + i * stepX;
+                    const isGiven = i === given;
+                    const isTotal = i === total;
+                    const circleColor = isGiven ? '#38BDF8' : (isTotal ? '#FBBF24' : '#E2E8F0');
+                    const textColor = isGiven ? '#0369A1' : (isTotal ? '#92400E' : '#475569');
+
+                    svg += `<line x1="${x}" y1="${lineY - 8}" x2="${x}" y2="${lineY + 8}" stroke="#64748B" stroke-width="4" />`;
+                    if (isGiven || isTotal) {
+                        svg += `<circle cx="${x}" cy="${lineY}" r="11" fill="${circleColor}" stroke="#FFFFFF" stroke-width="3" />`;
+                    }
+                    svg += `<text x="${x}" y="${lineY + 32}" text-anchor="middle" fill="${textColor}" font-size="20" font-family="Jua">${i}</text>`;
+                }
+                svg += `</svg>`;
+
+                hintContent.innerHTML = svg;
+                hintDescription.innerHTML = `<span class="text-sky-600 text-xl sm:text-2xl">${given}</span>에서 <span class="text-amber-600 text-xl sm:text-2xl">${total}</span>까지 분홍색으로 <span class="text-pink-500 text-xl sm:text-2xl">몇 칸</span> 점프했는지 세어보세요!`;
+            }
+
+            hintToggle++;
+            inlineHintBoard.classList.remove('hidden');
+        }
+
+        // 화면 회전/리사이즈 시 캔버스 크기 재조정
+        window.addEventListener('resize', () => {
+            if (canvas) setupCanvas();
+        });
+
+        // 앱 시작
+        window.onload = function () {
+            initNumPad();
+            generateNextProblem();
+        };
+    </script>
+</body>
+</html>
